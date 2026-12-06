@@ -14,6 +14,7 @@ import android.os.BatteryManager
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -30,6 +31,16 @@ class WidgetService : Service() {
     @Volatile private var running = true
     private val w = 800
     private val hh = 400
+
+    // Частота кадров анимации. Если лагает, поставь 15 или 20.
+    private val FPS = 30
+    private val frameMs = 1000L / FPS
+
+    // Один битмап на все кадры, чтобы не выделять память 30 раз в секунду
+    private val bmp: Bitmap by lazy { Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888) }
+    private val cv: Canvas by lazy { Canvas(bmp) }
+    private val cn: ComponentName by lazy { ComponentName(this, WidgetProvider::class.java) }
+    private val rv: RemoteViews by lazy { RemoteViews(packageName, R.layout.widget) }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -55,7 +66,8 @@ class WidgetService : Service() {
         Thread {
             while (running) { loadWeather(); Thread.sleep(600_000) }
         }.also { it.isDaemon = true }.start()
-        h.post(tick)
+        h.post(clock)
+        h.post(frame)
     }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
@@ -76,7 +88,8 @@ class WidgetService : Service() {
         } catch (e: Exception) {}
     }
 
-    private val tick = object : Runnable {
+    // Раз в секунду: батарея, время, погода внутри страницы
+    private val clock = object : Runnable {
         override fun run() {
             if (ready) {
                 val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -85,25 +98,32 @@ class WidgetService : Service() {
                 val st = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
                 val chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL
                 web.evaluateJavascript("tick(${lvl * 100 / sc},$chg,${temp ?: "null"},${code ?: "null"})", null)
-                h.postDelayed({ render() }, 100)
             }
             h.postDelayed(this, 1000)
         }
     }
 
+    // FPS раз в секунду: снимок страницы в виджет
+    private val frame = object : Runnable {
+        override fun run() {
+            val t0 = SystemClock.uptimeMillis()
+            if (ready) render()
+            val spent = SystemClock.uptimeMillis() - t0
+            h.postDelayed(this, maxOf(1L, frameMs - spent))
+        }
+    }
+
     private fun render() {
-        val bmp = Bitmap.createBitmap(w, hh, Bitmap.Config.RGB_565)
-        web.draw(Canvas(bmp))
-        val rv = RemoteViews(packageName, R.layout.widget)
+        web.draw(cv)
         rv.setImageViewBitmap(R.id.img, bmp)
-        AppWidgetManager.getInstance(this).updateAppWidget(ComponentName(this, WidgetProvider::class.java), rv)
-        bmp.recycle()
+        AppWidgetManager.getInstance(this).updateAppWidget(cn, rv)
     }
 
     override fun onDestroy() {
         running = false
         h.removeCallbacksAndMessages(null)
         web.destroy()
+        bmp.recycle()
         super.onDestroy()
     }
 }
