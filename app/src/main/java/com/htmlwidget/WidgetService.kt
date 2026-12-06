@@ -33,7 +33,7 @@ class WidgetService : Service() {
     private val hh = 400
 
     // Частота кадров анимации. Если лагает, поставь 15 или 20.
-    private val FPS = 30
+    private val FPS = 15
     private val frameMs = 1000L / FPS
 
     // Один битмап на все кадры, чтобы не выделять память 30 раз в секунду
