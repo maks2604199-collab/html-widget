@@ -32,15 +32,9 @@ class WidgetService : Service() {
     private val w = 800
     private val hh = 400
 
-    // Частота кадров анимации. Если лагает, поставь 15 или 20.
+    // Частота кадров. Если лагает, поставь 10.
     private val FPS = 15
     private val frameMs = 1000L / FPS
-
-    // Один битмап на все кадры, чтобы не выделять память 30 раз в секунду
-    private val bmp: Bitmap by lazy { Bitmap.createBitmap(w, hh, Bitmap.Config.ARGB_8888) }
-    private val cv: Canvas by lazy { Canvas(bmp) }
-    private val cn: ComponentName by lazy { ComponentName(this, WidgetProvider::class.java) }
-    private val rv: RemoteViews by lazy { RemoteViews(packageName, R.layout.widget) }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -67,7 +61,7 @@ class WidgetService : Service() {
             while (running) { loadWeather(); Thread.sleep(600_000) }
         }.also { it.isDaemon = true }.start()
         h.post(clock)
-        h.post(frame)
+        h.postDelayed(frame, 300)
     }
 
     override fun onStartCommand(i: Intent?, f: Int, id: Int): Int {
@@ -88,7 +82,6 @@ class WidgetService : Service() {
         } catch (e: Exception) {}
     }
 
-    // Раз в секунду: батарея, время, погода внутри страницы
     private val clock = object : Runnable {
         override fun run() {
             if (ready) {
@@ -103,27 +96,30 @@ class WidgetService : Service() {
         }
     }
 
-    // FPS раз в секунду: снимок страницы в виджет
     private val frame = object : Runnable {
         override fun run() {
             val t0 = SystemClock.uptimeMillis()
-            if (ready) render()
+            if (ready) {
+                try { render() } catch (e: Exception) {}
+            }
             val spent = SystemClock.uptimeMillis() - t0
             h.postDelayed(this, maxOf(1L, frameMs - spent))
         }
     }
 
     private fun render() {
-        web.draw(cv)
+        val bmp = Bitmap.createBitmap(w, hh, Bitmap.Config.RGB_565)
+        web.draw(Canvas(bmp))
+        val rv = RemoteViews(packageName, R.layout.widget)
         rv.setImageViewBitmap(R.id.img, bmp)
-        AppWidgetManager.getInstance(this).updateAppWidget(cn, rv)
+        AppWidgetManager.getInstance(this).updateAppWidget(ComponentName(this, WidgetProvider::class.java), rv)
+        bmp.recycle()
     }
 
     override fun onDestroy() {
         running = false
         h.removeCallbacksAndMessages(null)
         web.destroy()
-        bmp.recycle()
         super.onDestroy()
     }
 }
