@@ -1,0 +1,67 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=400">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:400px;height:200px;overflow:hidden}
+body{background:#14232f;color:#e9eef1;font:14px sans-serif;padding:10px 14px;display:flex;flex-direction:column}
+.row{display:flex;justify-content:space-between;font-size:12px;color:#8aa0ad;font-variant-numeric:tabular-nums}
+.row b{color:#e9eef1;font-weight:500}
+.main{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#st{font-size:12px;color:#8aa0ad}
+#nm{font-size:25px;font-weight:600;line-height:1.15}
+#dt{font-size:12px;color:#b9c7d0;margin-top:2px}
+#tm{font-size:32px;font-weight:300;font-variant-numeric:tabular-nums;white-space:nowrap}
+#nx{font-size:12px;color:#8aa0ad;height:16px}
+</style></head>
+<body>
+<div class="row"><span>Пермь <b id="z5"></b></span><span>Москва <b id="z3"></b></span><span>НСК <b id="z7"></b></span></div>
+<div class="main"><div><div id="st"></div><div id="nm"></div><div id="dt"></div></div><div id="tm"></div></div>
+<div id="nx"></div>
+<div class="row"><span id="wx"></span><span id="bt"></span></div>
+<script>
+// Расписание звонков (минуты от полуночи, время НСК)
+var B=[[510,555],[565,605],[625,665],[685,725],[735,775],[795,835],[845,885]];
+// Расписание: день недели (1=пн) -> 7 уроков [предмет, кабинет, учитель]; 2 группа по англ. и технологии
+var G="Гришманова Е.В.",M="Моськина В.А.",C="Чупрына С.С.",A=["Английский","26","Щербинина И."];
+var T={
+1:[["РоВ","20",G],["Физика","20",G],A,["Русский язык","39",M],["Алгебра","20",G],["Биология","2","Белых В.В."],["Физкультура","","Белашов Е.А."]],
+2:[["Технология","","Соколова Е.А."],["Геометрия","20",G],["География","34","Боротникова Е.А."],["Химия","29","Алексеенко Е.П."],["Биология","","Белых В.В."],["Информатика","10","Нечаева Т.И."],A],
+3:[["История","16",C],["Русский язык","39",M],["Химия","29","Алексеенко Е.П."],A,["Алгебра","20",G],["Алгебра","20",G],["Физкультура","спортзал 1","Белашов Е.А."]],
+4:[["Физика","20",G],["Геометрия","20",G],["Русский язык","39",M],["ВиС","20",G],["Литература","",M],["История","16",C],null],
+5:[["Литература","39",M],["Алгебра","20",G],["Геометрия","20",G],["История","16",C],["ОБЗиР","1","Азобко С.С."],["Музыка","3","Черепанова Е.Н."],["География","34","Боротникова Е.А."]]
+};
+function pad(n){return (n<10?"0":"")+n}
+function hms(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h>0?h+":"+pad(m):pad(m))+":"+pad(s%60)}
+function hm(m){return pad(Math.floor(m/60))+":"+pad(m%60)}
+function clock(o){var d=new Date(Date.now()+o*36e5);return pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+":"+pad(d.getUTCSeconds())}
+function room(r){return r?(/^\d+$/.test(r)?"каб. "+r:r):""}
+function info(l,i){return [room(l[1]),l[2],hm(B[i][0])+"–"+hm(B[i][1])].filter(Boolean).join(", ")}
+function events(now){
+  var d=new Date(now),base=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),wd=d.getUTCDay(),out=[];
+  for(var k=0;k<8;k++){var day=T[(wd+k)%7];if(!day)continue;
+    for(var i=0;i<7;i++)if(day[i])out.push({k:k,i:i,l:day[i],s:base+k*864e5+B[i][0]*6e4,e:base+k*864e5+B[i][1]*6e4});}
+  return out}
+function wx(c){return c==null?"":c===0?"☀️ ясно":c<4?"⛅ облачно":c<50?"🌫 туман":c<70?"🌧 дождь":c<80?"❄️ снег":c<90?"🌦 ливень":"⛈ гроза"}
+function $(id){return document.getElementById(id)}
+window.tick=function(bat,chg,temp,code){
+  var now=Date.now()+7*36e5,ev=events(now),c=null,n=null,i;
+  for(i=0;i<ev.length;i++){if(ev[i].s<=now&&now<ev[i].e)c=ev[i];else if(ev[i].s>now&&!n)n=ev[i];}
+  var brk=n&&n.k===0&&ev.some(function(e){return e.k===0&&e.s<now});
+  var st="",nm="",dt="",tm="",nx="",col="#7fe0c3";
+  if(c){
+    st="Урок "+(c.i+1)+", до конца";nm=c.l[0];dt=info(c.l,c.i);tm=hms((c.e-now)/1000);
+    nx=(n&&n.k===0)?"Дальше: "+n.l[0]+(n.l[1]?", "+room(n.l[1]):"")+", "+hm(B[n.i][0]):"Дальше: дом";
+  }else if(brk){
+    st="Перемена, до урока "+(n.i+1);nm=n.l[0];dt=info(n.l,n.i);tm=hms((n.s-now)/1000);col="#9fc3ff";
+  }else{
+    col="#f2c46d";nm="Дом";
+    if(n){st="До урока "+(n.i+1)+" ("+n.l[0]+")";dt=(n.k===0?"сегодня":n.k===1?"завтра":"через "+n.k+" дн.")+" в "+hm(B[n.i][0]);tm=hms((n.s-now)/1000);}
+  }
+  $("z5").textContent=clock(5);$("z3").textContent=clock(3);$("z7").textContent=clock(7);
+  $("st").textContent=st;$("nm").textContent=nm;$("dt").textContent=dt;$("nx").textContent=nx;
+  $("tm").textContent=tm;$("tm").style.color=col;
+  $("wx").textContent=temp==null?"погода…":Math.round(temp)+"°C "+wx(code);
+  $("bt").textContent="🔋 "+(chg?"⚡":"")+bat+"%";
+};
+window.tick(0,false,null,null);
+</script></body></html>
